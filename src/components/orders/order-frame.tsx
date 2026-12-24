@@ -15,12 +15,15 @@ import { reviewStatus } from "@/core/order";
 import type { Order, OrderStatus } from "@/core/types";
 import { useAccount } from "@/lib/account";
 import { OrderProvider, useOrder } from "@/lib/order-context";
+import { useCheckoutReturn } from "@/lib/use-checkout-return";
 import { useAsync } from "@/lib/use-async";
 import { cn, plural } from "@/lib/utils";
 import { ExportButton } from "./export-dialog";
 
 export function OrderFrame({ id, children }: { id: string; children: ReactNode }) {
-  const { repository, loading } = useAccount();
+  const { repository, loading, account, refresh } = useAccount();
+  const unlocked = account.passes.includes(id);
+  const returned = useCheckoutReturn(unlocked, refresh);
   const load = useCallback(() => repository.getOrder(id), [repository, id]);
   const { data, error, loading: pending, reload } = useAsync<Order | null>(load, !loading);
 
@@ -65,6 +68,18 @@ export function OrderFrame({ id, children }: { id: string; children: ReactNode }
   }
   return (
     <OrderProvider key={data.id} initial={data}>
+      {returned && (
+        <Notice
+          tone={unlocked ? "success" : "accent"}
+          role="status"
+          className="mb-5"
+          title={unlocked ? "This order is unlocked" : "Confirming your payment"}
+        >
+          {unlocked
+            ? "Every document and format is ready to export."
+            : "This usually takes a few seconds."}
+        </Notice>
+      )}
       <Header />
       {children}
     </OrderProvider>

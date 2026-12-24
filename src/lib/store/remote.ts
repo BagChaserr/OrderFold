@@ -1,21 +1,32 @@
 import { api } from "@/lib/http";
+import type { Order } from "@/core/types";
 import { StoreError, type Repository } from "./types";
 
 const get = async <T>(path: string): Promise<T> => (await (await api(path)).json()) as T;
+
+/** The version of each order this tab last read or saved, so it can't overwrite a teammate's work. */
+const versions = new Map<string, number>();
 
 /** Orders in the signed-in user's workspace, through this app's API. */
 export const remoteRepository: Repository = {
   listOrders: () => get("/api/orders"),
   async getOrder(id) {
     try {
-      return await get(`/api/orders/${encodeURIComponent(id)}`);
+      const { order, version } = await get<{ order: Order; version: number }>(
+        `/api/orders/${encodeURIComponent(id)}`,
+      );
+      versions.set(id, version);
+      return order;
     } catch (error) {
       if (error instanceof StoreError && error.code === "not-found") return null;
       throw error;
     }
   },
   async saveOrder(order) {
-    await api("/api/orders", { json: order });
+    const response = await api("/api/orders", {
+      json: { order, version: versions.get(order.id) ?? null },
+    });
+    versions.set(order.id, ((await response.json()) as { version: number }).version);
   },
   async patchOrder(id, patch) {
     await api(`/api/orders/${encodeURIComponent(id)}`, { method: "PATCH", json: patch });

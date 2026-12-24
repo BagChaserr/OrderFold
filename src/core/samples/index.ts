@@ -262,3 +262,22 @@ export function createSampleOrder(
     now,
   });
 }
+
+/**
+ * Whether an order really is one of the built-in samples, so it can be exported without a plan.
+ * Quantities, sizes and designs may be corrected, but the people have to be the sample's people and
+ * nobody can be added.
+ */
+export function isGenuineSample(order: Order): boolean {
+  const sample = order.sampleId ? findSample(order.sampleId) : undefined;
+  if (!order.isSample || !sample) return false;
+  const names = new Set(createSampleOrder(sample).items.map((item) => item.name));
+  const rows = new Set(sample.rows.map((_, index) => index + 1));
+  return (
+    order.items.length > 0 &&
+    order.items.length <= createSampleOrder(sample).items.length + 5 &&
+    order.items.every(
+      (item) => names.has(item.name) && (item.sourceRow === null || rows.has(item.sourceRow)),
+    )
+  );
+}

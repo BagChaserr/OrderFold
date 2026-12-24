@@ -347,7 +347,7 @@ export function validateOrder(order: Order): Issue[] {
       `${items
         .map((item) => item.name || item.printedName || "No name")
         .slice(0, 5)
-        .join(", ")} all have number ${sample.number} on their ${sample.product || "garment"}.`,
+        .join(", ")} have number ${sample.number} on their ${sample.product || "garment"}.`,
       { field: "number", salt: key },
     );
   }

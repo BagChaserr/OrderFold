@@ -1,0 +1,11 @@
+<h2>Reset your password</h2>
+<p>
+  Select the link below to choose a new OrderFold password. It works once and expires in an hour.
+</p>
+<p>
+  <a
+    href="{{ .SiteURL }}/auth/confirm?token_hash={{ .TokenHash }}&type=recovery&next=/reset-password"
+    >Choose a new password</a
+  >
+</p>
+<p>If you didn't ask for this, you can ignore this email. Your password hasn't changed.</p>

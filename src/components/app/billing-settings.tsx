@@ -1,6 +1,5 @@
 "use client";
 
-import { useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
 import { startCheckout } from "@/components/billing/upgrade-prompt";
 import { Button } from "@/components/ui/button";
@@ -9,6 +8,7 @@ import { formatPrice, PLAN_ORDER, PLANS, type PlanId } from "@/core/billing/plan
 import { useAccount } from "@/lib/account";
 import { track, trackOnce } from "@/lib/analytics";
 import { api } from "@/lib/http";
+import { useCheckoutReturn } from "@/lib/use-checkout-return";
 import { formatNumber } from "@/lib/utils";
 
 function Usage({ label, used, limit }: { label: string; used: number; limit: number }) {
@@ -35,20 +35,13 @@ const day = (value: string) =>
 
 export function BillingSettings() {
   const { account, refresh } = useAccount();
-  const params = useSearchParams();
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const returned = params.get("checkout") === "done";
   const { plan, usage, subscription, billingReady, workspace } = account;
   const owner = workspace?.role === "owner";
   const paid = plan !== "free";
+  const returned = useCheckoutReturn(paid, refresh);
 
-  // Stripe tells the server about a purchase a moment after the customer comes back.
-  useEffect(() => {
-    if (!returned || paid) return;
-    const timers = [1500, 4000, 9000].map((delay) => setTimeout(() => void refresh(), delay));
-    return () => timers.forEach(clearTimeout);
-  }, [returned, paid, refresh]);
   useEffect(() => {
     if (returned && paid) trackOnce({ name: "subscription_started", plan });
   }, [returned, paid, plan]);

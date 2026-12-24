@@ -16,12 +16,13 @@
 - [x] Dashboard, orders list, import templates, business details, help, sample orders
 - [x] Works without accounts or outside services
 
-## Phase 5: Accounts and billing — in progress
-- [ ] Database schema, row-level security, server routes
-- [ ] Email and Google login, password reset, account deletion, team invites
-- [ ] Plans enforced on the server, Stripe Checkout, Customer Portal, webhooks
+## Phase 5: Accounts and billing — done
+- [x] Database schema, row-level security, server routes
+- [x] Email and Google login, password reset, account deletion, team invites
+- [x] Plans enforced on the server, Stripe Checkout, Customer Portal, webhooks
+- [ ] Try it against a real Stripe test account and a hosted Supabase project (needs the owner's accounts)
 
-## Phase 6: Website
+## Phase 6: Website — in progress
 - [ ] Landing page, pricing, features, contact, privacy, terms
 - [ ] Six free tools, eight guides, sitemap, structured data
 
