@@ -3,3 +3,8 @@ onlyBuiltDependencies:
   - supabase
 ignoredBuiltDependencies:
   - core-js
+# ExcelJS 4.4 asks for old versions with published advisories. OrderFold never reaches that code
+# (it only loads whole workbooks), but patched versions work too.
+overrides:
+  "exceljs>unzipper": ^0.12.5
+  "exceljs>uuid": ^11.1.1
