@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { join } from "node:path";
 import { readFile } from "node:fs/promises";
 import { NextResponse } from "next/server";
@@ -87,6 +88,8 @@ export const POST = route("exports.create", async (request) => {
   const garments = sumQuantity(acceptedItems(order));
   const isSample = !body.orderId && isGenuineSample(order);
   const plan = account?.plan ?? "free";
+  // A visitor picks their own order IDs, so their usage follows the contents instead.
+  const usageId = account ? order.id : contentId(order);
   const subject = account ? `workspace:${account.workspace.id}` : `visitor:${visitor}`;
   const ask = (ordersUsed: number) =>
     decideExport({
@@ -110,7 +113,7 @@ export const POST = route("exports.create", async (request) => {
     const { data: claimed, error } = await adminClient().rpc("claim_export", {
       p_subject: subject,
       p_period: usagePeriod(),
-      p_order: order.id,
+      p_order: usageId,
       p_limit: limit,
     });
     if (error) throw error;
@@ -156,6 +159,19 @@ export const POST = route("exports.create", async (request) => {
     },
   });
 });
+
+/** The same for the same spreadsheet rows, whatever was corrected since. */
+function contentId(order: Order): string {
+  const rows = order.items.map((item) =>
+    item.sourceRow === null
+      ? ["", item.name, item.product, item.color, item.size]
+      : [item.id, ...Object.entries(item.raw).flat()],
+  );
+  const hash = createHash("sha256").update(JSON.stringify(rows)).digest("hex");
+  return [8, 12, 16, 20, 32]
+    .map((end, index, ends) => hash.slice(ends[index - 1] ?? 0, end))
+    .join("-");
+}
 
 /** Sent in pieces, because some hosts cap the size of a response that is sent all at once. */
 function streamOf(bytes: Uint8Array): ReadableStream<Uint8Array> {

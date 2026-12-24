@@ -53,6 +53,42 @@ export function usesField(order: Order, field: "name" | "color" | "design"): boo
   return order.items.some((item) => item[field] !== "");
 }
 
+const TOTAL_WORD = /\btotals?\b/i;
+
+/** Imported rows that say "total" somewhere, or whose size grid equals the sum of the rows above. */
+function possibleTotals(order: Order, active: OrderItem[]): OrderItem[][] {
+  const rows = new Map<number, OrderItem[]>();
+  for (const item of active) {
+    if (item.sourceRow === null) continue;
+    const list = rows.get(item.sourceRow);
+    if (list) list.push(item);
+    else rows.set(item.sourceRow, [item]);
+  }
+  const found: OrderItem[][] = [];
+  const above = new Map<string, number>();
+  let rowsAbove = 0;
+  for (const items of rows.values()) {
+    const { name, product, color, team, group, department, household } = items[0]!;
+    const labelled = [name, product, color, team, group, department, household].some((value) =>
+      TOTAL_WORD.test(value),
+    );
+    const sums =
+      order.layout === "matrix" &&
+      rowsAbove >= 2 &&
+      items.length >= 2 &&
+      items.length === above.size &&
+      items.every((item) => item.quantity !== null && above.get(item.size) === item.quantity);
+    if (labelled || sums) {
+      found.push(items);
+      continue;
+    }
+    rowsAbove += 1;
+    for (const item of items)
+      above.set(item.size, (above.get(item.size) ?? 0) + (item.quantity ?? 0));
+  }
+  return found;
+}
+
 /** Pure function of the order. Every problem is re-derived, so fixing the data clears it. */
 export function validateOrder(order: Order): Issue[] {
   const issues: Issue[] = [...order.importIssues];
@@ -196,6 +232,20 @@ export function validateOrder(order: Order): Issue[] {
         field: "quantity",
         fixes: [exclude(zero, "Quantity is 0")],
       },
+    );
+  }
+
+  // --- Rows that may repeat the garments above them.
+  for (const items of possibleTotals(order, active)) {
+    const [first] = items;
+    const quantity = items.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
+    add(
+      "possible-total",
+      "warning",
+      items,
+      `Row ${first!.sourceRow} may be a total, not garments`,
+      `It adds ${count(quantity, "garment", "garments")} to the order. Leave it out if it only sums up other rows.`,
+      { salt: String(quantity), fixes: [exclude(items, "Total row")] },
     );
   }
 
@@ -467,13 +517,13 @@ export function validateOrder(order: Order): Issue[] {
           {
             type: "same-name",
             label: names.length === 1 ? "Same person, combine" : "Same people, combine them",
-            name: null,
+            names: people.undecided.map((entry) => entry.key),
             rule: "combine",
           },
           {
             type: "same-name",
             label: "Different people, keep separate",
-            name: null,
+            names: people.undecided.map((entry) => entry.key),
             rule: "separate",
           },
         ],
@@ -491,7 +541,7 @@ export function validateOrder(order: Order): Issue[] {
       {
         field: "name",
         fixes: [
-          { type: "same-name", label: "Same person, combine", name: entry.key, rule: "combine" },
+          { type: "same-name", label: "Same person, combine", names: [entry.key], rule: "combine" },
         ],
       },
     );

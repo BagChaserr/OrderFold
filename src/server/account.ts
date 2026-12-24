@@ -28,6 +28,8 @@ export interface Account {
   workspace: WorkspaceRow;
   plan: PlanId;
   limits: PlanLimits;
+  /** Every workspace the person can open. */
+  workspaces: { id: string; name: string; role: "owner" | "member" }[];
 }
 
 /** Stripe retries a failed payment for a while. The plan stays on until Stripe gives up. */
@@ -36,12 +38,10 @@ export const effectivePlan = (row: Pick<WorkspaceRow, "plan" | "status">): PlanI
   PAID_STATUSES.includes(row.status) ? row.plan : "free";
 
 /** A team member loses the shared workspace if its plan stops including a team. */
-export function pickWorkspace<T extends Pick<WorkspaceRow, "plan" | "status" | "role">>(
+export function openWorkspaces<T extends Pick<WorkspaceRow, "plan" | "status" | "role">>(
   rows: T[],
-): T | null {
-  return (
-    rows.find((row) => row.role === "owner" || PLANS[effectivePlan(row)].limits.members > 1) ?? null
-  );
+): T[] {
+  return rows.filter((row) => row.role === "owner" || PLANS[effectivePlan(row)].limits.members > 1);
 }
 
 /** Who is asking, checked against the signature of their session. Null when nobody is logged in. */
@@ -56,7 +56,8 @@ export async function currentAccount(): Promise<Account | null> {
   });
   if (error) throw error;
   // Empty when the account was deleted while a session was still open.
-  const workspace = pickWorkspace(rows as WorkspaceRow[]);
+  const open = openWorkspaces(rows as WorkspaceRow[]);
+  const workspace = open[0];
   if (!workspace) return null;
   const plan = effectivePlan(workspace);
   return {
@@ -65,6 +66,7 @@ export async function currentAccount(): Promise<Account | null> {
     workspace,
     plan,
     limits: PLANS[plan].limits,
+    workspaces: open.map(({ id, name, role }) => ({ id, name, role })),
   };
 }
 
@@ -80,6 +82,7 @@ export function accountInfo(account: Account | null): AccountInfo {
       signedIn: false,
       email: null,
       workspace: null,
+      workspaces: [],
       plan: "free",
       usage: { ordersThisMonth: 0, savedOrders: 0 },
       subscription: null,
@@ -92,6 +95,7 @@ export function accountInfo(account: Account | null): AccountInfo {
     signedIn: true,
     email: account.email,
     workspace: { id: workspace.id, name: workspace.name, role: workspace.role },
+    workspaces: account.workspaces,
     plan: account.plan,
     usage: { ordersThisMonth: workspace.ordersThisMonth, savedOrders: workspace.savedOrders },
     subscription: workspace.subscriptionId

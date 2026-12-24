@@ -18,6 +18,8 @@ export interface AccountInfo {
   signedIn: boolean;
   email: string | null;
   workspace: { id: string; name: string; role: "owner" | "member" } | null;
+  /** The person's own workspace and any team they joined. */
+  workspaces: { id: string; name: string; role: "owner" | "member" }[];
   plan: PlanId;
   usage: { ordersThisMonth: number; savedOrders: number };
   subscription: {
@@ -35,6 +37,7 @@ const SIGNED_OUT: AccountInfo = {
   signedIn: false,
   email: null,
   workspace: null,
+  workspaces: [],
   plan: "free",
   usage: { ordersThisMonth: 0, savedOrders: 0 },
   subscription: null,

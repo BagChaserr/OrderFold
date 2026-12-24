@@ -446,7 +446,7 @@ export function InviteForm() {
   return (
     <AuthFrame
       title="Join a team on OrderFold"
-      description="You'll share orders, import templates and business details with the person who invited you."
+      description="You'll share orders, import templates and business details with the person who invited you. Your own workspace stays private, and you can switch between the two from the menu."
     >
       <div className="space-y-4">
         <FormError>{error}</FormError>

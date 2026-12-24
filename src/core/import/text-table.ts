@@ -79,6 +79,11 @@ export function assertSheetLimits(rows: number, columns: number, cells: number):
   }
 }
 
+/** The parser's own complaints about quotes, which otherwise swallow the rows that follow. */
+const QUOTE_ERRORS = new Set(["InvalidQuotes", "MissingQuotes"]);
+/** No spreadsheet writes this character, so using it as the quote turns quoting off. */
+const NO_QUOTES = "\u0001";
+
 export function parseDelimitedText(text: string, name: string, delimiter?: string): RawSheet {
   if (text.trim() === "") {
     throw new ImportError(
@@ -87,16 +92,48 @@ export function parseDelimitedText(text: string, name: string, delimiter?: strin
     );
   }
   const chosen = delimiter ?? detectDelimiter(text);
+  const first = readRows(text, chosen, '"');
+  let rows = first.rows;
+  if (first.badQuoteRow !== null) {
+    // A stray quote mark, as in 5" print. Reading quotes as plain text is safe only when no
+    // cell relies on them, which shows as every line having the same number of cells.
+    const plain = readRows(text, chosen, NO_QUOTES);
+    const widths = new Set(
+      plain.rows.filter((row) => row.some((cell) => cell.text !== "")).map((row) => row.length),
+    );
+    if (plain.badQuoteRow !== null || (chosen !== "\t" && widths.size > 1)) {
+      throw new ImportError(
+        "corrupt",
+        `Row ${first.badQuoteRow} has a quotation mark (") that is opened but not closed properly, so the rows after it can't be read safely. Remove the mark or save the file as .xlsx, then try again.`,
+      );
+    }
+    rows = plain.rows;
+  }
+  while (rows.length > 0 && rows.at(-1)!.every((cell) => cell.text === "")) rows.pop();
+  if (rows.length === 0) throw new ImportError("empty", "This file has no data in it.");
+  return { name, rows };
+}
+
+function readRows(
+  text: string,
+  delimiter: string,
+  quoteChar: string,
+): { rows: RawCell[][]; badQuoteRow: number | null } {
   const rows: RawCell[][] = [];
   let cells = 0;
   let columns = 0;
+  let badQuoteRow: number | null = null;
   let failure: unknown = null;
   Papa.parse<string[]>(text, {
-    delimiter: chosen,
+    delimiter,
+    quoteChar,
     skipEmptyLines: false,
     step: (result, parser) => {
       const row = result.data.map((value) => ({ text: cleanCellText(value) }));
       rows.push(row);
+      if (badQuoteRow === null && result.errors.some((error) => QUOTE_ERRORS.has(error.code))) {
+        badQuoteRow = rows.length;
+      }
       cells += row.length;
       columns = Math.max(columns, row.length);
       try {
@@ -109,7 +146,5 @@ export function parseDelimitedText(text: string, name: string, delimiter?: strin
     },
   });
   if (failure) throw failure;
-  while (rows.length > 0 && rows.at(-1)!.every((cell) => cell.text === "")) rows.pop();
-  if (rows.length === 0) throw new ImportError("empty", "This file has no data in it.");
-  return { name, rows };
+  return { rows, badQuoteRow };
 }

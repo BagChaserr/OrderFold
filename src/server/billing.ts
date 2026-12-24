@@ -3,7 +3,7 @@ import Stripe from "stripe";
 import type { PlanId } from "@/core/billing/plans";
 import { SITE_URL } from "@/lib/mode";
 import { env } from "./env";
-import { HttpError } from "./http";
+import { HttpError, logFailure } from "./http";
 import { adminClient } from "./supabase";
 
 export type PaidPlan = Exclude<PlanId, "free">;
@@ -81,39 +81,81 @@ export async function customerFor(
 const idOf = (value: string | { id: string } | null | undefined): string | null =>
   typeof value === "string" ? value : (value?.id ?? null);
 
+/** Best first. A subscription with another status has ended and can't charge anyone. */
+const LIVE_STATUSES = ["active", "trialing", "past_due", "unpaid", "paused", "incomplete"];
+
+/** The customer's subscriptions that still exist, the one that should set the plan first. */
+export async function liveSubscriptions(customerId: string): Promise<Stripe.Subscription[]> {
+  const { data } = await stripeClient().subscriptions.list({
+    customer: customerId,
+    status: "all",
+    limit: 100,
+  });
+  return data
+    .filter((entry) => LIVE_STATUSES.includes(entry.status))
+    .sort(
+      (a, b) =>
+        LIVE_STATUSES.indexOf(a.status) - LIVE_STATUSES.indexOf(b.status) || b.created - a.created,
+    );
+}
+
 /**
- * Copies a subscription's current state from Stripe. Reading it fresh, instead of trusting the
- * event, means events can arrive late, twice or out of order without harm.
+ * Makes sure a new checkout can't lead to a second subscription: refuses when one exists, and
+ * closes checkout pages still open in other tabs.
  */
-async function syncSubscription(subscriptionId: string): Promise<void> {
-  const subscription = await stripeClient().subscriptions.retrieve(subscriptionId);
-  const customerId = idOf(subscription.customer)!;
-  const item = subscription.items.data[0];
-  const plan = planForPrice(item?.price.id ?? "");
+export async function clearWayForSubscription(customerId: string): Promise<boolean> {
+  if ((await liveSubscriptions(customerId)).length > 0) return false;
+  const { sessions } = stripeClient().checkout;
+  const { data } = await sessions.list({ customer: customerId, status: "open", limit: 100 });
+  for (const session of data) {
+    if (session.mode === "subscription") await sessions.expire(session.id);
+  }
+  return true;
+}
+
+/**
+ * Copies a customer's subscription state from Stripe. It reads everything fresh instead of
+ * trusting the event, so events can arrive late, twice or out of order without harm. When two
+ * events are handled at once, the one that read Stripe last wins.
+ */
+async function syncCustomer(customerId: string): Promise<void> {
   const database = adminClient();
-  const { data: row, error } = await database
-    .from("subscriptions")
-    .select("workspace_id, stripe_subscription_id, status")
-    .eq("stripe_customer_id", customerId)
-    .maybeSingle();
-  if (error) throw error;
-  if (!row) return;
-  const ended = ["canceled", "incomplete_expired"].includes(subscription.status);
-  // An old subscription ending must not switch off the one that replaced it.
-  if (ended && row.stripe_subscription_id && row.stripe_subscription_id !== subscription.id) return;
-  if (!plan && !ended) throw new Error("Unknown Stripe price on a subscription");
-  const { error: failed } = await database
-    .from("subscriptions")
-    .update({
-      stripe_subscription_id: ended ? null : subscription.id,
-      plan: ended ? "free" : plan,
-      status: subscription.status,
-      cancel_at_period_end: subscription.cancel_at_period_end || subscription.cancel_at !== null,
-      current_period_end: item ? new Date(item.current_period_end * 1000).toISOString() : null,
-      updated_at: new Date().toISOString(),
-    })
-    .eq("workspace_id", row.workspace_id);
-  if (failed) throw failed;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const readAt = new Date().toISOString();
+    const [subscription, ...others] = await liveSubscriptions(customerId);
+    if (others.length > 0)
+      // Needs a person: one of them should be cancelled and refunded in Stripe.
+      logFailure("billing.sync", { name: "TwoSubscriptions", code: customerId });
+    const item = subscription?.items.data[0];
+    const plan = subscription ? planForPrice(item?.price.id ?? "") : "free";
+    if (!plan) throw new Error("Unknown Stripe price on a subscription");
+    const { data: updated, error } = await database
+      .from("subscriptions")
+      .update({
+        stripe_subscription_id: subscription?.id ?? null,
+        plan,
+        status: subscription?.status ?? "canceled",
+        cancel_at_period_end: Boolean(
+          subscription && (subscription.cancel_at_period_end || subscription.cancel_at !== null),
+        ),
+        current_period_end: item ? new Date(item.current_period_end * 1000).toISOString() : null,
+        updated_at: readAt,
+      })
+      .eq("stripe_customer_id", customerId)
+      .lt("updated_at", readAt)
+      .select("workspace_id");
+    if (error) throw error;
+    if (updated.length > 0) return;
+    const { data: row, error: failed } = await database
+      .from("subscriptions")
+      .select("workspace_id")
+      .eq("stripe_customer_id", customerId)
+      .maybeSingle();
+    if (failed) throw failed;
+    // The account was deleted, so there is nothing to update.
+    if (!row) return;
+  }
+  throw new Error("The subscription kept changing while it was read");
 }
 
 async function grantPass(session: Stripe.Checkout.Session): Promise<void> {
@@ -146,8 +188,8 @@ export async function handleStripeEvent(
     case "checkout.session.async_payment_succeeded": {
       const session = event.data.object;
       if (session.mode === "payment") await grantPass(session);
-      const subscriptionId = idOf(session.subscription);
-      if (subscriptionId) await syncSubscription(subscriptionId);
+      const customerId = idOf(session.customer);
+      if (session.mode === "subscription" && customerId) await syncCustomer(customerId);
       break;
     }
     case "customer.subscription.created":
@@ -155,7 +197,7 @@ export async function handleStripeEvent(
     case "customer.subscription.deleted":
     case "customer.subscription.paused":
     case "customer.subscription.resumed":
-      await syncSubscription(event.data.object.id);
+      await syncCustomer(idOf(event.data.object.customer)!);
       break;
     default:
       return "ignored";

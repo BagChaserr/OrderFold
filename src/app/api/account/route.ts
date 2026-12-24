@@ -39,8 +39,10 @@ export const DELETE = route("account.delete", async (request) => {
   if (email.trim().toLowerCase() !== account.email.toLowerCase())
     throw new HttpError(400, "That email doesn't match your account.");
 
-  const { data } = await adminClient().auth.admin.getUserById(account.userId);
-  if (data.user?.identities?.some((identity) => identity.provider === "email")) {
+  const { data, error: unknown } = await adminClient().auth.admin.getUserById(account.userId);
+  // Without this answer there is no telling whether a password has to be checked.
+  if (unknown) throw unknown;
+  if (data.user.identities?.some((identity) => identity.provider === "email")) {
     const check = createClient(env.supabaseUrl, env.supabaseKey, {
       auth: { persistSession: false },
     });
@@ -55,16 +57,19 @@ export const DELETE = route("account.delete", async (request) => {
   if (error) throw error;
   for (const workspace of owned) {
     const billing = [workspace.subscriptions].flat()[0] as
-      { stripe_subscription_id: string | null } | undefined;
-    if (!billing?.stripe_subscription_id) continue;
+      { stripe_customer_id: string; stripe_subscription_id: string | null } | undefined;
+    if (!billing) continue;
     // Deleting the account while the card keeps being charged would be worse than failing here.
-    if (!billingReady())
+    if (!billingReady()) {
+      if (!billing.stripe_subscription_id) continue;
       throw new HttpError(
         503,
         "Your subscription can't be cancelled right now, so your account wasn't deleted. Try again later or contact us.",
       );
+    }
     try {
-      await stripeClient().subscriptions.cancel(billing.stripe_subscription_id);
+      // Deleting the customer ends every subscription and open checkout, known here or not.
+      await stripeClient().customers.del(billing.stripe_customer_id);
     } catch (problem) {
       if ((problem as { code?: string }).code !== "resource_missing") throw problem;
     }

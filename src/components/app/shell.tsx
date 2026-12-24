@@ -15,14 +15,17 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
+import { toast } from "sonner";
 import { Wordmark } from "@/components/brand";
 import { ThemeMenu } from "@/components/theme";
 import { Button } from "@/components/ui/button";
+import { Select } from "@/components/ui/form";
 import { Badge } from "@/components/ui/misc";
 import { PLANS } from "@/core/billing/plans";
 import { AccountProvider, useAccount } from "@/lib/account";
 import { IS_LOCAL } from "@/lib/mode";
-import { cn } from "@/lib/utils";
+import { api } from "@/lib/http";
+import { cn, reloadAt } from "@/lib/utils";
 
 const NAV = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -58,6 +61,42 @@ function Navigation({ onNavigate }: { onNavigate?: () => void }) {
   );
 }
 
+function WorkspaceName() {
+  const { account } = useAccount();
+  const [busy, setBusy] = useState(false);
+  if (account.workspaces.length < 2)
+    return (
+      <p className="truncate font-medium" title={account.workspace?.name}>
+        {account.workspace?.name}
+      </p>
+    );
+  const change = async (id: string) => {
+    setBusy(true);
+    try {
+      await api("/api/account/workspace", { method: "PUT", json: { id } });
+      reloadAt("/dashboard");
+    } catch (problem) {
+      toast.error(problem instanceof Error ? problem.message : "The workspace didn't change.");
+      setBusy(false);
+    }
+  };
+  return (
+    <Select
+      aria-label="Workspace"
+      value={account.workspace?.id}
+      disabled={busy}
+      onChange={(event) => void change(event.target.value)}
+    >
+      {account.workspaces.map(({ id, name, role }) => (
+        <option key={id} value={id}>
+          {name}
+          {role === "owner" ? " (yours)" : ""}
+        </option>
+      ))}
+    </Select>
+  );
+}
+
 function AccountPanel() {
   const { account, loading } = useAccount();
   if (IS_LOCAL) {
@@ -84,9 +123,7 @@ function AccountPanel() {
   }
   return (
     <div className="space-y-1 px-2.5 text-[13px]">
-      <p className="truncate font-medium" title={account.workspace?.name}>
-        {account.workspace?.name}
-      </p>
+      <WorkspaceName />
       <p className="text-muted-foreground truncate" title={account.email ?? ""}>
         {account.email}
       </p>

@@ -224,6 +224,7 @@ test("webhooks need a valid signature, run once, and follow cancellations", asyn
 
   const portal = await call(page, "/api/billing/portal", { json: {} });
   expect(portal.status).toBe(200);
+  const ask = () => call(page, "/api/billing/checkout", { json: { plan: "starter" } });
   const customer = await page.evaluate(
     async () => (await (await fetch("/api/account")).json()) as { workspace: { id: string } },
   );
@@ -249,11 +250,39 @@ test("webhooks need a valid signature, run once, and follow cancellations", asyn
   await change({ change: { status: "past_due" }, event: "customer.subscription.updated" });
   await page.goto("/settings/billing");
   await expect(page.getByText("Payment failed")).toBeVisible();
+  // On hold still counts as a subscription: it is paid in the portal, never bought twice.
+  await change({ change: { status: "unpaid" }, event: "customer.subscription.updated" });
+  await page.reload();
+  await expect(page.getByText("Your subscription is on hold")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Manage card/ })).toBeVisible();
+  expect((await ask()).status).toBe(409);
   await change({ change: { status: "canceled" }, event: "customer.subscription.deleted" });
   expect((await call(page, "/api/account")).body).toMatchObject({
     plan: "free",
     subscription: null,
   });
+
+  // Two checkout tabs can't end in two subscriptions: opening the second closes the first.
+  const first = (await ask()).body as unknown as { url: string };
+  const second = (await ask()).body as unknown as { url: string };
+  expect((await request.get(first.url)).status()).toBe(410);
+  await request.get(second.url);
+  expect((await call(page, "/api/account")).body).toMatchObject({ plan: "starter" });
+  const known = `${STRIPE}/test/subscriptions?workspace=${customer.workspace.id}`;
+  const running = async () =>
+    ((await (await request.get(known)).json()) as { status: string }[]).filter(
+      (entry) => entry.status !== "canceled",
+    ).length;
+  expect(await running()).toBe(1);
+
+  // Deleting the account ends billing.
+  const { email } = (await call(page, "/api/account")).body as unknown as { email: string };
+  const removed = await call(page, "/api/account", {
+    method: "DELETE",
+    json: { email, password: PASSWORD },
+  });
+  expect(removed.status).toBe(200);
+  expect(await running()).toBe(0);
 });
 
 test("a Business owner invites a teammate, who can't touch billing", async ({ page, browser }) => {
@@ -274,6 +303,17 @@ test("a Business owner invites a teammate, who can't touch billing", async ({ pa
   await expect(mate.getByRole("link", { name: "Shared order" }).first()).toBeVisible();
   expect((await call(mate, "/api/billing/portal", { json: {} })).status).toBe(403);
   expect((await call(mate, "/api/team", { json: {} })).status).toBe(403);
+
+  // The teammate's own workspace is still there, and only theirs to open.
+  const picker = mate.getByLabel("Workspace");
+  const team = await picker.inputValue();
+  await picker.selectOption({ label: "Inkwell Tees (yours)" });
+  await expect(mate.getByRole("link", { name: "Shared order" })).toHaveCount(0);
+  await expect(picker).not.toHaveValue(team);
+  const foreign = { method: "PUT", json: { id: randomUUID() } };
+  expect((await call(mate, "/api/account/workspace", foreign)).status).toBe(404);
+  await picker.selectOption(team);
+  await expect(mate.getByRole("link", { name: "Shared order" }).first()).toBeVisible();
 
   await page.reload();
   await page.getByRole("button", { name: /^Remove / }).click();

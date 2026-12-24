@@ -76,6 +76,12 @@ export function matchProductColumn(header: string): { product: string; attr: Pro
 export function matchSizeHeader(header: string): string | null {
   const text = headerWords(header).replace(/\s*(?:qty|quantity)$/i, "");
   if (text === "" || text.length > 18) return null;
+  // Sizes with two possible meanings keep their own column, so the user is asked about them.
+  if (
+    /^1\s*x(?:l|lg|large)?$/i.test(text) ||
+    /^\d{1,2}\s*-\s*\d{1,2}\s*(?:m|mos?|months?)$/i.test(text)
+  )
+    return normalizeSize(text).size;
   const result = normalizeSize(text);
   if (result.system === "unknown")
     return result.suggestion && /^\d/.test(text) ? result.suggestion : null;
@@ -111,13 +117,22 @@ function headerScore(cells: string[], next: string[][]): number {
 
 export function detectHeaderRow(sheet: RawSheet): number {
   let best = { row: -1, score: 0 };
+  let dataBelow = false;
   const limit = Math.min(sheet.rows.length, 25);
   for (let index = 0; index < limit; index += 1) {
     const cells = sheet.rows[index]!.map((cell) => cell.text);
     const next = sheet.rows.slice(index + 1, index + 6).map((row) => row.map((cell) => cell.text));
     const score = headerScore(cells, next);
-    // Ties go to the earliest row, so a repeated header further down never wins.
-    if (score > best.score + 0.01) best = { row: index, score };
+    // Ties go to the earliest row, so a repeated header further down never wins. Neither does a
+    // second table's header, because the rows between the two would be lost.
+    if (score > best.score + 0.01 && !(best.score >= 3 && dataBelow)) {
+      best = { row: index, score };
+      dataBelow = false;
+    } else if (best.score >= 3) {
+      const width = sheet.rows[best.row]!.filter((cell) => cell.text !== "").length;
+      const filled = cells.filter(Boolean).length;
+      if (width >= 3 && filled >= Math.max(2, width * 0.6)) dataBelow = true;
+    }
   }
   return best.score >= 3 ? best.row : -1;
 }
@@ -299,6 +314,17 @@ export function detectImport(
     } else {
       reasons.push("No size column was found.");
     }
+  }
+  if (layout === "matrix") {
+    guesses.forEach(({ role, confidence }, index) => {
+      if (role.kind !== "custom" || confidence !== "none") return;
+      const values = columnValues(sheet, headerRow, index).filter((value) => !isBlankWord(value));
+      if (values.length > 0 && share(values, isWholeNumber) >= 0.8) {
+        reasons.push(
+          `“${role.label}” holds numbers but isn't a size OrderFold knows. If it is a size, choose Size for that column, or its garments won't be counted.`,
+        );
+      }
+    });
   }
   if (headerRow < 0) reasons.push("No header row was found, so the columns need names.");
   const names = headers.filter(Boolean).map((header) => header.toLowerCase());

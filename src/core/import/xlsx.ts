@@ -48,7 +48,12 @@ function valueToCell(value: CellValue | undefined, format?: string): RawCell {
   return { text: "" };
 }
 
-const cellToRaw = (cell: Cell): RawCell => valueToCell(cell.value, cell.numFmt);
+function cellToRaw(cell: Cell): RawCell {
+  const raw = valueToCell(cell.value, cell.numFmt);
+  // ExcelJS repeats a merged cell's value in every cell it covers.
+  if (cell.isMerged && cell.master.address !== cell.address && raw.text !== "") raw.merged = true;
+  return raw;
+}
 
 async function newWorkbook(): Promise<Workbook> {
   const mod = await import("exceljs");

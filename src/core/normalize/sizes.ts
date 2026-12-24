@@ -58,6 +58,10 @@ function letterSize(key: string): string | null {
   return null;
 }
 
+const INFANT_RANGES = new Set([
+  "0-3", "0-6", "3-6", "6-9", "6-12", "9-12", "12-18", "12-24", "18-24",
+]); // prettier-ignore
+
 const SYSTEM_BASE: Record<SizeSystem, number> = {
   infant: 0,
   toddler: 1_000,
@@ -107,6 +111,14 @@ export function normalizeSize(input: string, customSizes: readonly string[] = []
     };
   }
 
+  // "0-3M" is one infant size. Without this, dropping the dash would read it as 3 months.
+  const months = /^(?:infant\s+)?(\d{1,2})\s*[-–/]\s*(\d{1,2})\s*(?:m|mos?|months?)$/.exec(lower);
+  if (months) {
+    const [from, to] = [Number(months[1]), Number(months[2])];
+    if (INFANT_RANGES.has(`${from}-${to}`)) return known(`${from}-${to}M`, "infant", to - 0.5);
+    return { size: original, system: "unknown", rank: rankOf("unknown", 4) };
+  }
+
   const compact = lower.replace(/[\s._]/g, "").replace(/-/g, "");
   if (
     /^(os|osfa|osfm|onesize|onesizefitsall|onesizefitsmost|1size|adjustable|unisize)$/.test(compact)
@@ -150,6 +162,22 @@ export function normalizeSize(input: string, customSizes: readonly string[] = []
     system = "tall";
     body = body.replace(tallWord, " ");
     marked = true;
+  }
+  // "S-M" and "S M" are two sizes, not a small.
+  const tokens = body.trim().split(/\s*[-–]\s*|\s+/);
+  const [first, second] = tokens.slice(-2).map(letterSize);
+  if (tokens.length >= 2 && first && second && first !== second) {
+    const adjacent = LETTER_ORDER.indexOf(second) === LETTER_ORDER.indexOf(first) + 1;
+    if (adjacent && tokens.length === 2 && system === "adult" && /[-–]/.test(body))
+      return known(`${first}/${second}`, "combined", letterRank(first));
+    return {
+      size: original,
+      system: "unknown",
+      rank: rankOf("unknown", 5),
+      ...(adjacent && tokens.length === 2 && system === "adult"
+        ? { suggestion: `${first}/${second}` }
+        : {}),
+    };
   }
   let key = body.replace(/[\s._()-]/g, "");
   if (!marked) {
@@ -207,10 +235,10 @@ export function normalizeSize(input: string, customSizes: readonly string[] = []
   // Fitted caps and socks: S/M, L/XL.
   const pair = /^([a-z0-9 -]+)\/([a-z0-9 -]+)$/.exec(body.trim());
   if (pair && system === "adult") {
-    const first = letterSize(pair[1]!.replace(/[\s-]/g, ""));
-    const second = letterSize(pair[2]!.replace(/[\s-]/g, ""));
-    if (first && second && LETTER_ORDER.indexOf(second) === LETTER_ORDER.indexOf(first) + 1) {
-      return known(`${first}/${second}`, "combined", letterRank(first));
+    const smaller = letterSize(pair[1]!.replace(/[\s-]/g, ""));
+    const larger = letterSize(pair[2]!.replace(/[\s-]/g, ""));
+    if (smaller && larger && LETTER_ORDER.indexOf(larger) === LETTER_ORDER.indexOf(smaller) + 1) {
+      return known(`${smaller}/${larger}`, "combined", letterRank(smaller));
     }
   }
 

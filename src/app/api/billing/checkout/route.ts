@@ -2,7 +2,13 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ORDER_PASS } from "@/core/billing/plans";
 import { requireAccount } from "@/server/account";
-import { customerFor, priceFor, returnUrl, stripeClient } from "@/server/billing";
+import {
+  clearWayForSubscription,
+  customerFor,
+  priceFor,
+  returnUrl,
+  stripeClient,
+} from "@/server/billing";
 import { env } from "@/server/env";
 import { HttpError, notFound, readJson, route } from "@/server/http";
 import { rateLimit } from "@/server/limits";
@@ -51,9 +57,12 @@ export const POST = route("billing.checkout", async (request) => {
   }
 
   // A second subscription would charge twice. Plan changes go through the Customer Portal.
-  if (workspace.subscriptionId)
-    throw new HttpError(409, "You already have a subscription. Change it from Plan and billing.");
+  const taken = () =>
+    new HttpError(409, "You already have a subscription. Change it from Plan and billing.");
+  if (workspace.subscriptionId) throw taken();
   const customer = await customerFor(workspace.id, account.email, workspace.customerId);
+  // Stripe may know about a subscription whose webhook hasn't arrived yet.
+  if (!(await clearWayForSubscription(customer))) throw taken();
   const session = await stripe.checkout.sessions.create({
     mode: "subscription",
     customer,

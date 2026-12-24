@@ -6,11 +6,15 @@ const get = async <T>(path: string): Promise<T> => (await (await api(path)).json
 
 /** The version of each order this tab last read or saved, so it can't overwrite a teammate's work. */
 const versions = new Map<string, number>();
+/** Saves on their way to the server. Reading an order waits for them, or it would show old data. */
+const saving = new Map<string, Promise<void>>();
 
 /** Orders in the signed-in user's workspace, through this app's API. */
 export const remoteRepository: Repository = {
   listOrders: () => get("/api/orders"),
   async getOrder(id) {
+    // A failed save is reported where it was made. Here it only has to be over.
+    await saving.get(id)?.catch(() => undefined);
     try {
       const { order, version } = await get<{ order: Order; version: number }>(
         `/api/orders/${encodeURIComponent(id)}`,
@@ -23,10 +27,20 @@ export const remoteRepository: Repository = {
     }
   },
   async saveOrder(order) {
-    const response = await api("/api/orders", {
-      json: { order, version: versions.get(order.id) ?? null },
-    });
-    versions.set(order.id, ((await response.json()) as { version: number }).version);
+    const earlier = saving.get(order.id)?.catch(() => undefined);
+    const save = (async () => {
+      await earlier;
+      const response = await api("/api/orders", {
+        json: { order, version: versions.get(order.id) ?? null },
+      });
+      versions.set(order.id, ((await response.json()) as { version: number }).version);
+    })();
+    saving.set(order.id, save);
+    try {
+      await save;
+    } finally {
+      if (saving.get(order.id) === save) saving.delete(order.id);
+    }
   },
   async patchOrder(id, patch) {
     await api(`/api/orders/${encodeURIComponent(id)}`, { method: "PATCH", json: patch });

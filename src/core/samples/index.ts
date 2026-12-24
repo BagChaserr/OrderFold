@@ -1,4 +1,4 @@
-import type { ImportConfig, Order, RawSheet } from "../types";
+import type { ImportConfig, Order, OrderItem, RawSheet } from "../types";
 import { detectImport } from "../build/detect";
 import { createOrder } from "../order";
 
@@ -265,19 +265,40 @@ export function createSampleOrder(
 
 /**
  * Whether an order really is one of the built-in samples, so it can be exported without a plan.
- * Quantities, sizes and designs may be corrected, but the people have to be the sample's people and
- * nobody can be added.
+ * Sizes, quantities and spellings may be corrected and a few lines added. The source rows, people,
+ * products and colors have to be the sample's, or a real order could be dressed up as a sample.
  */
 export function isGenuineSample(order: Order): boolean {
   const sample = order.sampleId ? findSample(order.sampleId) : undefined;
   if (!order.isSample || !sample) return false;
-  const names = new Set(createSampleOrder(sample).items.map((item) => item.name));
-  const rows = new Set(sample.rows.map((_, index) => index + 1));
+  const original = createSampleOrder(sample).items;
+  const byId = new Map(original.map((item) => [item.id, item]));
+  const values = (field: "name" | "product" | "color") =>
+    new Set(["", ...original.map((item) => item[field].toLowerCase())]);
+  const [names, products, colors] = [values("name"), values("product"), values("color")];
+  const sameSource = (item: OrderItem) => {
+    const source = byId.get(item.id);
+    if (!source) return item.sourceRow === null && Object.keys(item.raw).length === 0;
+    const keys = Object.keys(source.raw);
+    return (
+      item.sourceRow === source.sourceRow &&
+      Object.keys(item.raw).length === keys.length &&
+      keys.every((key) => item.raw[key] === source.raw[key])
+    );
+  };
+  const garments = (items: OrderItem[]) =>
+    items.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
   return (
     order.items.length > 0 &&
-    order.items.length <= createSampleOrder(sample).items.length + 5 &&
+    new Set(order.items.map((item) => item.id)).size === order.items.length &&
+    order.items.length <= original.length + 5 &&
+    garments(order.items) <= garments(original) * 2 + 20 &&
     order.items.every(
-      (item) => names.has(item.name) && (item.sourceRow === null || rows.has(item.sourceRow)),
+      (item) =>
+        sameSource(item) &&
+        names.has(item.name.toLowerCase()) &&
+        products.has(item.product.toLowerCase()) &&
+        colors.has(item.color.toLowerCase()),
     )
   );
 }

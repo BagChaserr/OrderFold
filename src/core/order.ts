@@ -239,7 +239,12 @@ function mergeValues(order: Order, field: MergeField, from: string[], to: string
   const settings = { ...order.settings };
   if (field === "product") {
     settings.personalization = { ...settings.personalization };
-    for (const value of from) delete settings.personalization[value];
+    for (const value of from) {
+      const rule = settings.personalization[value];
+      // The joined product keeps the rule its garments already had.
+      if (rule && value !== to) settings.personalization[to] ??= rule;
+      if (value !== to) delete settings.personalization[value];
+    }
   }
   return touched(order, {
     items,
@@ -296,13 +301,13 @@ export function applyFix(order: Order, fix: FixAction): Order {
       });
     case "same-name":
       return touched(order, {
-        settings:
-          fix.name === null
-            ? { ...order.settings, sameName: fix.rule }
-            : {
-                ...order.settings,
-                sameNameOverrides: { ...order.settings.sameNameOverrides, [fix.name]: fix.rule },
-              },
+        settings: {
+          ...order.settings,
+          sameNameOverrides: {
+            ...order.settings.sameNameOverrides,
+            ...Object.fromEntries(fix.names.map((name) => [name, fix.rule])),
+          },
+        },
       });
   }
 }

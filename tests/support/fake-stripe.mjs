@@ -37,6 +37,7 @@ const subscription = (customer, price, status = "active") => ({
   status,
   cancel_at_period_end: false,
   cancel_at: null,
+  created: Math.floor(Date.now() / 1000),
   items: {
     object: "list",
     data: [
@@ -65,6 +66,34 @@ createServer(async (request, response) => {
       customers.set(new URLSearchParams(body).get("metadata[workspace_id]"), customer.id);
       return reply(customer);
     }
+    if (path.startsWith("/v1/customers/") && request.method === "DELETE") {
+      const customer = path.split("/").at(-1);
+      for (const entry of subscriptions.values())
+        if (entry.customer === customer) entry.status = "canceled";
+      return reply({ id: customer, object: "customer", deleted: true });
+    }
+    if (path === "/v1/subscriptions")
+      return reply({
+        object: "list",
+        has_more: false,
+        data: [...subscriptions.values()].filter(
+          (entry) => entry.customer === url.searchParams.get("customer"),
+        ),
+      });
+    if (path === "/v1/checkout/sessions" && request.method === "GET")
+      return reply({
+        object: "list",
+        has_more: false,
+        data: [...sessions.values()].filter(
+          (entry) => entry.customer === url.searchParams.get("customer") && entry.status === "open",
+        ),
+      });
+    const expiring = path.match(/^\/v1\/checkout\/sessions\/(\w+)\/expire$/);
+    if (expiring) {
+      const session = sessions.get(expiring[1]);
+      session.status = "expired";
+      return reply(session);
+    }
     if (path === "/v1/checkout/sessions") {
       const form = new URLSearchParams(body);
       const session = {
@@ -73,6 +102,7 @@ createServer(async (request, response) => {
         mode: form.get("mode"),
         customer: form.get("customer"),
         payment_status: "unpaid",
+        status: "open",
         price: form.get("line_items[0][price]"),
         success_url: form.get("success_url"),
         subscription: null,
@@ -106,8 +136,16 @@ createServer(async (request, response) => {
       return reply(entry);
     }
     // Controls for the tests.
+    if (path === "/test/subscriptions")
+      return reply(
+        [...subscriptions.values()].filter(
+          (entry) => entry.customer === customers.get(url.searchParams.get("workspace")),
+        ),
+      );
     if (path.startsWith("/pay/")) {
       const session = sessions.get(path.slice(5));
+      if (session.status !== "open") return reply({ error: "This checkout page expired" }, 410);
+      session.status = "complete";
       session.payment_status = "paid";
       if (session.mode === "subscription") {
         const created = subscription(session.customer, session.price);

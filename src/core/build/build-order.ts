@@ -34,6 +34,9 @@ export function emptyItem(id: string): OrderItem {
 
 const TOTAL_LABEL =
   /^(?:grand|order|overall|sub|size)?[\s-]*totals?(?:\s*(?:qty|quantity|pieces|garments|shirts|items))?\s*:?$/i;
+/** "Team Total" or "All colors total": a total only when its numbers prove it. */
+const LOOSE_TOTAL = /^(?:\S+\s+){1,4}totals?\s*:?$/i;
+const isMoney = (value: string) => /^-?\s*[$€£]\s*[\d,]+(\.\d+)?$/.test(value);
 const isNumeric = (value: string) => /^[\d,]+(\.\d+)?$/.test(value);
 
 interface ProductColumns {
@@ -87,6 +90,8 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
   const formulaRows = new Set<number>();
   const formulaNoValue = new Set<number>();
   const errorRows = new Set<number>();
+  const mergedRows = new Set<number>();
+  const skippedAbove: number[] = [];
   const blankRows: number[] = [];
   const emptyPeople: { row: number; name: string }[] = [];
 
@@ -118,12 +123,27 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
 
   const lastFilled = new Map<FieldKey, string>();
   let sectionStart = 0;
+  let sectionTotal = 0;
   let runningTotal = 0;
 
   const lastRow = sheet.rows.length - 1;
+  // Sizes and names can repeat down a merged cell. A count can't: it was written only once.
+  const countColumns = new Set(
+    config.columns.flatMap((role, column) =>
+      role.kind === "size" ||
+      (role.kind === "product" && role.attr === "quantity") ||
+      (role.kind === "field" && (role.field === "quantity" || role.field === "rowTotal"))
+        ? [column]
+        : [],
+    ),
+  );
   for (let index = 0; index <= lastRow; index += 1) {
     const row = index + 1;
-    const cells = sheet.rows[index]!;
+    const cells = sheet.rows[index]!.map((cell, column) =>
+      cell.merged && index > config.headerRow && countColumns.has(column)
+        ? { ...cell, text: `${cell.text} (merged cell)`, repeated: true }
+        : { ...cell, repeated: false },
+    );
     const text = cells
       .map((cell) => cell.text)
       .filter(Boolean)
@@ -139,6 +159,8 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
     }
     if (index < config.headerRow) {
       log("before-header");
+      if (cells.filter((cell) => cell.text !== "" && !cell.merged).length >= 3)
+        skippedAbove.push(row);
       continue;
     }
     if (index === config.headerRow) {
@@ -158,6 +180,7 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
       if (cell.formula) formulaRows.add(row);
       if (cell.problem === "no-saved-value") formulaNoValue.add(row);
       if (cell.problem === "error-value") errorRows.add(row);
+      if (cell.repeated) mergedRows.add(row);
     });
 
     const rawAt = (column: number | undefined): string =>
@@ -169,7 +192,27 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
     const filled = cells
       .map((cell, column) => ({ text: cell.text, column }))
       .filter((cell) => cell.text !== "");
-    const labelled = filled.some((cell) => TOTAL_LABEL.test(cell.text));
+    const readTotal = (column: number | undefined) =>
+      column !== undefined && isNumeric(cells[column]?.text ?? "")
+        ? Number(cells[column]!.text.replace(/,/g, ""))
+        : null;
+    const writtenTotal = (): number | null => {
+      const direct =
+        readTotal(fieldColumns.get("quantity")) ?? readTotal(fieldColumns.get("rowTotal"));
+      if (direct !== null) return direct;
+      const parts = sizeColumns.map(({ column }) => readTotal(column));
+      if (parts.some((part) => part !== null))
+        return parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
+      const numbers = filled.filter((cell) => isNumeric(cell.text));
+      return numbers.length === 1 ? Number(numbers[0]!.text.replace(/,/g, "")) : null;
+    };
+    const isTotalLabel = (value: string): boolean => {
+      if (TOTAL_LABEL.test(value)) return true;
+      if (!LOOSE_TOTAL.test(value)) return false;
+      const written = writtenTotal();
+      return written !== null && (written === runningTotal || written === sectionTotal);
+    };
+    const labelled = filled.some((cell) => isTotalLabel(cell.text));
     const quantityColumn = fieldColumns.get("quantity");
     const unlabelledTotal =
       index === lastRow &&
@@ -179,39 +222,25 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
       Number(filled[0]!.text.replace(/,/g, "")) === runningTotal;
     if (
       unlabelledTotal ||
-      (labelled && filled.every((cell) => TOTAL_LABEL.test(cell.text) || isNumeric(cell.text)))
+      (labelled &&
+        filled.every(
+          (cell) => isTotalLabel(cell.text) || isNumeric(cell.text) || isMoney(cell.text),
+        ))
     ) {
       log("total");
-      const totalColumn = fieldColumns.get("rowTotal");
-      const read = (column: number | undefined) =>
-        column !== undefined && isNumeric(rawAt(column))
-          ? Number(rawAt(column).replace(/,/g, ""))
-          : null;
-      let expected = read(quantityColumn) ?? read(totalColumn);
-      if (expected === null && sizeColumns.length > 0) {
-        const parts = sizeColumns.map(({ column }) => read(column));
-        if (parts.some((part) => part !== null)) {
-          expected = parts.reduce<number>((sum, part) => sum + (part ?? 0), 0);
-        }
-      }
-      if (expected === null) {
-        const numbers = filled.filter((cell) => isNumeric(cell.text));
-        if (numbers.length === 1) expected = Number(numbers[0]!.text.replace(/,/g, ""));
-      }
+      const expected = writtenTotal();
       if (expected !== null) {
-        const section = items.slice(sectionStart);
-        const sectionTotal = section.reduce((sum, item) => sum + (item.quantity ?? 0), 0);
         const isSection = expected === sectionTotal && expected !== runningTotal;
         controlTotals.push({
-          label:
-            filled.find((cell) => TOTAL_LABEL.test(cell.text))?.text.replace(/:$/, "") ?? "Total",
+          label: filled.find((cell) => isTotalLabel(cell.text))?.text.replace(/:$/, "") ?? "Total",
           row,
           expected,
           matchedAtImport: expected === runningTotal || expected === sectionTotal,
-          itemIds: isSection ? section.map((item) => item.id) : null,
+          itemIds: isSection ? items.slice(sectionStart).map((item) => item.id) : null,
         });
       }
       sectionStart = items.length;
+      sectionTotal = 0;
       continue;
     }
 
@@ -306,6 +335,7 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
       item.sourceColumn = column === null ? null : headers[column] || columnLetter(column);
       items.push(item);
       runningTotal += item.quantity ?? 0;
+      sectionTotal += item.quantity ?? 0;
     };
 
     if (config.layout === "matrix") {
@@ -461,6 +491,18 @@ export function buildItems(sheet: RawSheet, config: ImportConfig): BuildResult {
     "Some cells are formulas",
     "The last value saved in the spreadsheet was used. Formulas are never run.",
     [...formulaRows].filter((row) => !formulaNoValue.has(row)),
+  ); // prettier-ignore
+  add(
+    "merged-cells", "warning",
+    `${mergedRows.size} ${plural(mergedRows.size, "row shares", "rows share")} a merged quantity cell`,
+    "A merged cell holds one number for several rows or columns, so only the first one was counted. Type the quantity for the others, or leave them out.",
+    [...mergedRows],
+  ); // prettier-ignore
+  add(
+    "rows-above-header", "warning",
+    `${skippedAbove.length} filled ${plural(skippedAbove.length, "row was", "rows were")} skipped above the headings`,
+    `The column headings were taken from row ${config.headerRow + 1}. If garments are listed above it, import the file again and choose an earlier heading row.`,
+    skippedAbove,
   ); // prettier-ignore
   add(
     "row-without-items", "warning",

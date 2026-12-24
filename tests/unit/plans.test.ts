@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { decideExport, usagePeriod, type ExportRequest } from "@/core/billing/entitlements";
 import { PLAN_ORDER, PLANS } from "@/core/billing/plans";
 import { DOC_KINDS } from "@/core/documents/types";
+import { addItem, editItems } from "@/core/order";
 import { createSampleOrder, isGenuineSample, SAMPLES } from "@/core/samples";
 import { orderSchema } from "@/core/schema";
 import { safeNext } from "@/lib/next-path";
@@ -97,7 +98,7 @@ describe("plan limits", () => {
 
 describe("workspaces", () => {
   it("ends a plan when Stripe gives up, and shared access with it", async () => {
-    const { effectivePlan, pickWorkspace } = await import("@/server/account");
+    const { effectivePlan, openWorkspaces } = await import("@/server/account");
     expect(effectivePlan({ plan: "business", status: "active" })).toBe("business");
     expect(effectivePlan({ plan: "business", status: "past_due" })).toBe("business");
     for (const status of [
@@ -110,12 +111,9 @@ describe("workspaces", () => {
     ])
       expect(effectivePlan({ plan: "business", status })).toBe("free");
     const own = { role: "owner", plan: "free", status: "none", id: "own" } as const;
-    expect(
-      pickWorkspace([{ role: "member", plan: "business", status: "active", id: "team" }, own]),
-    ).toMatchObject({ id: "team" });
-    expect(
-      pickWorkspace([{ role: "member", plan: "business", status: "canceled", id: "team" }, own]),
-    ).toMatchObject({ id: "own" });
+    const team = { role: "member", plan: "business", status: "active", id: "team" } as const;
+    expect(openWorkspaces([team, own])).toEqual([team, own]);
+    expect(openWorkspaces([{ ...team, status: "canceled" }, own])).toEqual([own]);
   });
 });
 
@@ -137,6 +135,24 @@ describe("sample orders", () => {
       }),
     ).toBe(false);
     expect(isGenuineSample({ ...order, items: [...order.items, ...order.items] })).toBe(false);
+    // Keeping the sample's people while changing what they ordered doesn't work either.
+    for (const patch of [
+      { product: "Rain Jacket" },
+      { color: "Burnt Umber" },
+      { quantity: 900 },
+      { raw: { product: "Something else" } },
+    ])
+      expect(
+        isGenuineSample({ ...order, items: order.items.map((item) => ({ ...item, ...patch })) }),
+      ).toBe(false);
+  });
+
+  it("allows corrections and a few added lines", () => {
+    const order = createSampleOrder(SAMPLES[0]!);
+    const { name, product, color } = order.items[0]!;
+    const edited = editItems(order, [order.items[0]!.id], "size", "L", "user");
+    expect(edited.ok && isGenuineSample(edited.order)).toBe(true);
+    expect(isGenuineSample(addItem(order, { name, product, color, size: "M" }))).toBe(true);
   });
 });
 

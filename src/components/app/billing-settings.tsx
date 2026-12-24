@@ -40,6 +40,9 @@ export function BillingSettings() {
   const { plan, usage, subscription, billingReady, workspace } = account;
   const owner = workspace?.role === "owner";
   const paid = plan !== "free";
+  // Even one that no longer gives a plan has to be changed or paid in the portal, not bought again.
+  const managed = subscription !== null;
+  const lapsed = managed && !paid;
   const returned = useCheckoutReturn(paid, refresh);
 
   useEffect(() => {
@@ -98,7 +101,8 @@ export function BillingSettings() {
           </h2>
           <p className="text-muted-foreground mt-1 text-sm">
             {paid ? `${formatPrice(PLANS[plan].price)} a month` : "No charge"}
-            {subscription?.currentPeriodEnd &&
+            {paid &&
+              subscription?.currentPeriodEnd &&
               (subscription.cancelAtPeriodEnd
                 ? `. Ends ${day(subscription.currentPeriodEnd)}, then you're on Free.`
                 : `. Renews ${day(subscription.currentPeriodEnd)}.`)}
@@ -106,7 +110,13 @@ export function BillingSettings() {
           {subscription?.status === "past_due" && (
             <p className="mt-2 text-sm">Update your card to keep this plan.</p>
           )}
-          {paid && owner && (
+          {lapsed && (
+            <p className="mt-2 text-sm">
+              Your subscription is on hold because a payment didn&apos;t go through or it was
+              paused. Pay or restart it to get your plan back.
+            </p>
+          )}
+          {managed && owner && (
             <Button
               className="mt-4"
               variant="outline"
@@ -114,7 +124,7 @@ export function BillingSettings() {
               loading={busy === "portal"}
               onClick={() => void portal()}
             >
-              Manage card, invoices or cancel
+              Manage card, invoices or cancellation
             </Button>
           )}
         </div>
@@ -158,7 +168,7 @@ export function BillingSettings() {
                     }
                     loading={busy === id}
                     disabled={busy !== null}
-                    onClick={() => void (paid ? portal() : choose(id))}
+                    onClick={() => void (managed ? portal() : choose(id))}
                   >
                     {PLAN_ORDER.indexOf(id) > PLAN_ORDER.indexOf(plan) ? "Upgrade" : "Switch"}
                     <span className="sr-only"> to {PLANS[id].name}</span>

@@ -58,6 +58,8 @@ export interface RawCell {
   formula?: boolean;
   /** A formula with no saved value, or a spreadsheet error such as #REF!. */
   problem?: "no-saved-value" | "error-value";
+  /** Covered by a merged cell, so the text repeats a value written once somewhere else. */
+  merged?: boolean;
 }
 
 export interface RawSheet {
@@ -252,6 +254,9 @@ export type IssueCode =
   | "possible-multi-print"
   | "row-without-items"
   | "blank-rows"
+  | "merged-cells"
+  | "rows-above-header"
+  | "possible-total"
   | "control-total"
   | "formula-cells"
   | "formula-no-value"
@@ -263,7 +268,7 @@ export type FixAction =
   | { type: "merge-values"; label: string; field: MergeField; from: string[]; to: string }
   | { type: "add-custom-size"; label: string; size: string }
   | { type: "exclude"; label: string; itemIds: string[]; reason: string }
-  | { type: "same-name"; label: string; name: string | null; rule: "combine" | "separate" }
+  | { type: "same-name"; label: string; names: string[]; rule: "combine" | "separate" }
   | { type: "merge-prints"; label: string; itemIds: string[] };
 
 export interface Issue {
