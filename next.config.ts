@@ -56,6 +56,9 @@ export default function config(phase: string): NextConfig {
     poweredByHeader: false,
     // CLAUDE.md is this repository's own guide for coding agents.
     agentRules: false,
+    experimental: { agentUpgrade: false },
+    // Loaded by Node.js as it is. Its zip reader names an optional Amazon package that isn't installed.
+    serverExternalPackages: ["exceljs"],
     reactStrictMode: true,
     typedRoutes: false,
     env: {
