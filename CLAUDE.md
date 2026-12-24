@@ -38,5 +38,5 @@ Software LLC. Read PRODUCT.md for scope, ARCHITECTURE.md for structure, TASKS.md
 - User-facing text: plain, specific, says what to do next. No made-up statistics, testimonials or customers.
 - WCAG 2.2 AA: real labels, visible focus, never color alone. Test at 390 px and 1360 px, light and dark.
 - Dates typed by users are plain `YYYY-MM-DD` strings. Timestamps are ISO UTC.
-- Next.js 16: `proxy.ts` replaces middleware, `params` and `searchParams` are promises. Its docs are in `node_modules/next/dist/docs`.
+- Next.js 16: there is no `proxy.ts` on purpose (see ARCHITECTURE.md). `params` and `searchParams` are promises. Its docs are in `node_modules/next/dist/docs`.
 - Small commits. Update TASKS.md and CHANGELOG.md with the change. Never claim a test passed without running it.

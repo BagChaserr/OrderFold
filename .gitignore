@@ -13,3 +13,6 @@ next-env.d.ts
 supabase/.temp
 supabase/.branches
 .artifacts
+
+# Written by the Next.js CLI. CLAUDE.md is this repository's guide.
+AGENTS.md

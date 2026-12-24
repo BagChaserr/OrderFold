@@ -26,6 +26,17 @@
 - [x] Landing page, pricing, features, contact, privacy, terms
 - [x] Six free tools, eight guides, sitemap, structured data
 
-## Phase 7: Quality — in progress
-- [ ] End-to-end, accessibility, responsive and security review
-- [ ] Deployment guide and launch checklist
+## Phase 7: Quality — done, apart from what needs real accounts
+- [x] End-to-end, accessibility (WCAG 2.2 AA, automated), responsive and printed-page checks
+- [x] Independent review: 15 findings fixed, with regression tests, or recorded in SECURITY.md
+- [x] Dependency audit clean, engine measured at 10,000 rows
+- [x] Deployment guide, costs and launch checklist (DEPLOYMENT.md)
+
+## Remaining, needs the owner
+- [ ] Hosted Supabase project and Stripe test account, then the tests in DEPLOYMENT.md step 2
+- [ ] Email service and domain
+- [ ] Legal review of the privacy policy and terms
+- [ ] A check by a person using a screen reader
+- [ ] Approval to publish, and separately to take live payments
+
+What to build next is in ROADMAP.md.
