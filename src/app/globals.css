@@ -1,0 +1,142 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+:root {
+  --background: #ffffff;
+  --panel: #f7f7f8;
+  --foreground: #15171c;
+  --muted: #f1f1f3;
+  --muted-foreground: #5b5f6a;
+  --card: #ffffff;
+  --border: #e3e4e8;
+  --input: #8b8f9a;
+  --primary: #2f45c5;
+  --primary-hover: #2638a6;
+  --primary-foreground: #ffffff;
+  --accent: #eef0fc;
+  --accent-foreground: #2638a6;
+  --ring: #2f45c5;
+  --destructive: #b3261e;
+  --destructive-soft: #fdf0ef;
+  --warning: #8a5300;
+  --warning-soft: #fdf5e6;
+  --success: #17663a;
+  --success-soft: #ecf6f0;
+  --paper: #ffffff;
+}
+
+.dark {
+  --background: #121317;
+  --panel: #18191e;
+  --foreground: #ededf0;
+  --muted: #212329;
+  --muted-foreground: #a3a7b3;
+  --card: #18191e;
+  --border: #2d3038;
+  --input: #6d7280;
+  --primary: #8c9bf5;
+  --primary-hover: #a5b1f8;
+  --primary-foreground: #10121f;
+  --accent: #23284a;
+  --accent-foreground: #c3ccfc;
+  --ring: #a5b1f8;
+  --destructive: #f29a94;
+  --destructive-soft: #361d1c;
+  --warning: #efbd6b;
+  --warning-soft: #33270f;
+  --success: #82cfa0;
+  --success-soft: #14291d;
+}
+
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --color-background: var(--background);
+  --color-panel: var(--panel);
+  --color-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-card: var(--card);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-destructive-soft: var(--destructive-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+  html {
+    scroll-padding-top: 5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Long-form pages: help, legal and guides. */
+.prose-page {
+  @apply text-[15px] leading-7;
+}
+.prose-page h2 {
+  @apply mt-10 mb-3 text-xl font-semibold tracking-tight;
+}
+.prose-page h3 {
+  @apply mt-6 mb-2 text-base font-semibold;
+}
+.prose-page p,
+.prose-page ul,
+.prose-page ol {
+  @apply mb-4 max-w-[70ch];
+}
+.prose-page ul {
+  @apply list-disc space-y-1.5 pl-5;
+}
+.prose-page ol {
+  @apply list-decimal space-y-1.5 pl-5;
+}
+.prose-page a {
+  @apply text-primary underline underline-offset-2;
+}
