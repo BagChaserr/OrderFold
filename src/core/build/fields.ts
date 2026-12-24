@@ -373,13 +373,15 @@ export const FIELDS: Record<FieldKey, FieldInfo> = {
   },
 };
 
+/** In the order the correction grid shows them: who, what to make, how to decorate it, the rest. */
+// prettier-ignore
 export const EDITABLE_LABELS: Record<EditableField, string> = {
-  name: "Customer", orderRef: "Order ID", email: "Email", phone: "Phone", household: "Household",
-  team: "Team", group: "Group", department: "Department", pickup: "Pickup", shipping: "Shipping",
-  paid: "Paid", product: "Product", brand: "Brand", style: "Style no.", sku: "SKU", color: "Color",
-  size: "Size", quantity: "Qty", design: "Design", method: "Method", location: "Print location",
-  printedName: "Printed name", number: "Number", notes: "Notes",
-}; // prettier-ignore
+  name: "Customer", product: "Product", color: "Color", size: "Size", quantity: "Qty",
+  printedName: "Printed name", number: "Number", design: "Design", method: "Method",
+  location: "Print location", brand: "Brand", style: "Style no.", sku: "SKU", team: "Team",
+  group: "Group", department: "Department", orderRef: "Order ID", email: "Email", phone: "Phone",
+  household: "Household", pickup: "Pickup", shipping: "Shipping", paid: "Paid", notes: "Notes",
+};
 
 export const LAYOUT_INFO = {
   rows: {
