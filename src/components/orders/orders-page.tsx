@@ -276,7 +276,7 @@ export function OrdersPage() {
               </Button>
             </div>
           )}
-          <div className="overflow-x-auto rounded-lg border">
+          <div className="relative overflow-x-auto rounded-lg border">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="bg-panel">
                 <tr>

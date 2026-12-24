@@ -208,7 +208,10 @@ function Header() {
           </Notice>
         )
       )}
-      <nav aria-label="Order documents" className="mt-5 mb-6 flex gap-1 overflow-x-auto border-b">
+      <nav
+        aria-label="Order documents"
+        className="relative mt-5 mb-6 flex gap-1 overflow-x-auto border-b"
+      >
         {TABS.map((tab) => {
           const active = pathname === `${base}${tab.path}`;
           return (

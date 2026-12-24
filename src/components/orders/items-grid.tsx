@@ -318,7 +318,7 @@ export function ItemsGrid({
       </datalist>
       <div
         ref={scroller}
-        className="max-h-[min(70dvh,760px)] overflow-auto rounded-lg border"
+        className="relative max-h-[min(70dvh,760px)] overflow-auto rounded-lg border"
         tabIndex={0}
         role="region"
         aria-label="Order lines table"

@@ -21,7 +21,7 @@ export function SettingsFrame({ children }: { children: ReactNode }) {
   return (
     <div className="mx-auto max-w-4xl">
       <PageHeader title="Settings" />
-      <nav aria-label="Settings" className="mb-7 flex gap-5 overflow-x-auto border-b">
+      <nav aria-label="Settings" className="relative mb-7 flex gap-5 overflow-x-auto border-b">
         {TABS.filter((tab) => !tab.cloud || !IS_LOCAL).map((tab) => (
           <Link
             key={tab.href}

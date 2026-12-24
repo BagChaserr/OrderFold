@@ -22,10 +22,10 @@
 - [x] Plans enforced on the server, Stripe Checkout, Customer Portal, webhooks
 - [ ] Try it against a real Stripe test account and a hosted Supabase project (needs the owner's accounts)
 
-## Phase 6: Website — in progress
-- [ ] Landing page, pricing, features, contact, privacy, terms
-- [ ] Six free tools, eight guides, sitemap, structured data
+## Phase 6: Website — done
+- [x] Landing page, pricing, features, contact, privacy, terms
+- [x] Six free tools, eight guides, sitemap, structured data
 
-## Phase 7: Quality
+## Phase 7: Quality — in progress
 - [ ] End-to-end, accessibility, responsive and security review
 - [ ] Deployment guide and launch checklist

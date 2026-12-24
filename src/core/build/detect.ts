@@ -105,8 +105,8 @@ function headerScore(cells: string[], next: string[][]): number {
   if (new Set(filled.map((cell) => cell.toLowerCase())).size === filled.length) score += 0.5;
   const widest = Math.max(0, ...next.map((row) => row.filter(Boolean).length));
   if (widest > 0 && filled.length >= widest * 0.6) score += 1;
-  // A lone size is data, not a heading.
-  return matches > 0 || sizes >= 2 ? score : 0;
+  // "Maya, 12, L" holds two sizes by accident, so a heading of sizes alone needs three.
+  return matches > 0 || sizes >= 3 ? score : 0;
 }
 
 export function detectHeaderRow(sheet: RawSheet): number {

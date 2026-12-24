@@ -377,7 +377,7 @@ export function ColumnsStep({
           </Notice>
         )}
         <div
-          className="mt-3 overflow-x-auto rounded-lg border"
+          className="relative mt-3 overflow-x-auto rounded-lg border"
           tabIndex={0}
           role="region"
           aria-label="Columns and first rows"
